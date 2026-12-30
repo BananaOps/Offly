@@ -48,7 +48,7 @@ The following table lists the configurable parameters of the Offly chart and the
 | `ingress.hosts` | Ingress hosts configuration | `[{host: offly.local, paths: [{path: /, pathType: ImplementationSpecific}]}]` |
 | `mongodb.enabled` | Enable MongoDB deployment | `true` |
 | `mongodb.image.repository` | MongoDB image | `mongo` |
-| `mongodb.image.tag` | MongoDB version, see [Upgrading MongoDB](#upgrading-mongodb) | `8.0.40` |
+| `mongodb.image.tag` | MongoDB version, see [Upgrading MongoDB](#upgrading-mongodb) | `9.0.9` |
 | `mongodb.persistence.size` | Size of the MongoDB volume | `8Gi` |
 | `mongodb.persistence.existingClaim` | Use an existing volume claim | `""` |
 | `env.db.host` | MongoDB host | `offly-mongodb` |
@@ -153,7 +153,9 @@ helm upgrade offly ./helm/offly
 The chart runs the official `mongo` image. It replaces the Bitnami subchart and
 keeps its Service, StatefulSet and volume, so the data stays in place.
 
-MongoDB goes up one major version at a time: 7.0, then 8.0, then 9.0. For each step:
+MongoDB goes up one major version at a time: 7.0, then 8.0, then 9.0. MongoDB 9.0
+does not start on the data of a 7.0 server, so an existing release must first set
+`mongodb.image.tag` to `8.0.40`. For each step:
 
 1. Stop Offly (`kubectl scale deploy/offly --replicas=0`). While MongoDB is down,
    Offly accepts writes but keeps them in memory only.
