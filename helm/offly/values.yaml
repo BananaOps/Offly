@@ -3,11 +3,49 @@
 # Declare variables to be passed into your templates.
 
 
+# Bundled MongoDB: one node, no password, for a quick start. In production,
+# prefer your own server (mongodb.enabled=false and env.db.host).
 mongodb:
   enabled: true
-  auth:
+  image:
+    repository: mongo
+    # Upgrade one major version at a time (7.0 -> 8.0 -> 9.0) and set the
+    # featureCompatibilityVersion after each step, see the chart README.
+    tag: "8.0.40"
+    pullPolicy: IfNotPresent
+  persistence:
+    enabled: true
+    # Use an existing volume claim instead of creating one
+    existingClaim: ""
+    storageClass: ""
+    accessModes:
+      - ReadWriteOnce
+    size: 8Gi
+  # Only let the Offly pods reach MongoDB. Off by default: it would cut a
+  # backup job that connects from another pod.
+  networkPolicy:
     enabled: false
-  useStatefulSet: true
+  resources:
+    limits:
+      memory: 1Gi
+    requests:
+      cpu: 100m
+      memory: 256Mi
+  # User and groups of the files written by the former Bitnami image
+  podSecurityContext:
+    fsGroup: 1001
+  containerSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 1001
+    runAsGroup: 0
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop:
+        - ALL
+    seccompProfile:
+      type: RuntimeDefault
+  nodeSelector: {}
   affinity:
     nodeAffinity:
       requiredDuringSchedulingIgnoredDuringExecution:
@@ -17,6 +55,7 @@ mongodb:
                 operator: In
                 values:
                   - amd64
+  tolerations: []
 
 replicaCount: 1
 

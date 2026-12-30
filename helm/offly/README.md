@@ -47,7 +47,10 @@ The following table lists the configurable parameters of the Offly chart and the
 | `ingress.className` | Ingress class name | `traefik` |
 | `ingress.hosts` | Ingress hosts configuration | `[{host: offly.local, paths: [{path: /, pathType: ImplementationSpecific}]}]` |
 | `mongodb.enabled` | Enable MongoDB deployment | `true` |
-| `mongodb.auth.enabled` | Enable MongoDB authentication | `false` |
+| `mongodb.image.repository` | MongoDB image | `mongo` |
+| `mongodb.image.tag` | MongoDB version, see [Upgrading MongoDB](#upgrading-mongodb) | `8.0.40` |
+| `mongodb.persistence.size` | Size of the MongoDB volume | `8Gi` |
+| `mongodb.persistence.existingClaim` | Use an existing volume claim | `""` |
 | `env.db.host` | MongoDB host | `offly-mongodb` |
 | `env.db.port` | MongoDB port | `27017` |
 | `env.db.name` | MongoDB database name | `offly` |
@@ -145,16 +148,25 @@ To upgrade the chart:
 helm upgrade offly ./helm/offly
 ```
 
-## Dependencies
+## Upgrading MongoDB
 
-This chart depends on:
-- [Bitnami MongoDB](https://github.com/bitnami/charts/tree/main/bitnami/mongodb) - Optional, enabled by default
+The chart runs the official `mongo` image. It replaces the Bitnami subchart and
+keeps its Service, StatefulSet and volume, so the data stays in place.
 
-To update dependencies:
+MongoDB goes up one major version at a time: 7.0, then 8.0, then 9.0. For each step:
 
-```bash
-helm dependency update ./helm/offly
-```
+1. Stop Offly (`kubectl scale deploy/offly --replicas=0`). While MongoDB is down,
+   Offly accepts writes but keeps them in memory only.
+2. Back up the database: `mongodump` and a volume snapshot.
+3. Deploy the next version with `mongodb.image.tag`.
+4. Compare the document counts, then set the new feature compatibility version:
+
+   ```bash
+   kubectl exec offly-mongodb-0 -- mongosh --eval \
+     'db.adminCommand({setFeatureCompatibilityVersion: "8.0", confirm: true})'
+   ```
+
+After step 4, going back means restoring the backup.
 
 ## Support
 

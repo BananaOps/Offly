@@ -12,8 +12,3 @@ keywords:
 maintainers:
   - name: BananaOps
 home: https://github.com/BananaOps/offly
-dependencies:
-- condition: mongodb.enabled
-  name: mongodb
-  repository: oci://registry-1.docker.io/bitnamicharts
-  version: 14.x.x
