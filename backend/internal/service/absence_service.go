@@ -22,20 +22,22 @@ func (s *AbsenceServiceServer) CreateAbsence(ctx context.Context, req *pb.Create
 	// Resolve team name snapshot: look up from user's current team
 	teamName := ""
 	users, err := s.storage.GetUsers()
-	if err == nil {
-		for _, u := range users {
-			if u.ID == req.UserId && u.TeamID != "" {
-				teams, err2 := s.storage.GetTeams("")
-				if err2 == nil {
-					for _, t := range teams {
-						if t.ID == u.TeamID {
-							teamName = t.Name
-							break
-						}
-					}
-				}
-				break
+	if err != nil {
+		return nil, err
+	}
+	for _, u := range users {
+		if u.ID == req.UserId && u.TeamID != "" {
+			teams, err := s.storage.GetTeams("")
+			if err != nil {
+				return nil, err
 			}
+			for _, t := range teams {
+				if t.ID == u.TeamID {
+					teamName = t.Name
+					break
+				}
+			}
+			break
 		}
 	}
 

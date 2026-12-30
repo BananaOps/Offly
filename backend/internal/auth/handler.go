@@ -61,7 +61,12 @@ func EnsureUserHandler(store storage.Storage, v *Verifier) http.HandlerFunc {
 		}
 
 		// Check if user exists by email
-		users, _ := store.GetUsers()
+		users, err := store.GetUsers()
+		if err != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": "failed to read users"})
+			return
+		}
 		var existing *storage.User
 		for _, u := range users {
 			if u.Email == email {

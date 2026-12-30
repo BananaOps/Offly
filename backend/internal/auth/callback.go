@@ -115,7 +115,11 @@ func CallbackHandler(store storage.Storage, v *Verifier) http.HandlerFunc {
 		}
 
 		// Check if user exists
-		users, _ := store.GetUsers()
+		users, err := store.GetUsers()
+		if err != nil {
+			http.Error(w, "Failed to read users", http.StatusServiceUnavailable)
+			return
+		}
 		var existing *storage.User
 		for _, u := range users {
 			if u.Email == email {

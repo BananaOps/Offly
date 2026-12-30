@@ -56,7 +56,11 @@ func (s *OrganizationServiceServer) CreateTeam(ctx context.Context, req *pb.Crea
 
 	// Même règle que CreateUser : on renvoie l'équipe de ce nom plutôt que d'en
 	// créer une seconde. L'appelant compare l'id renvoyé pour distinguer les deux.
-	if existing, err := s.storage.GetTeams(""); err == nil && name != "" {
+	if name != "" {
+		existing, err := s.storage.GetTeams("")
+		if err != nil {
+			return nil, err
+		}
 		for _, t := range existing {
 			if strings.EqualFold(strings.TrimSpace(t.Name), name) {
 				return &pb.CreateTeamResponse{Team: &pb.Team{
@@ -136,12 +140,14 @@ func (s *OrganizationServiceServer) UpdateTeam(ctx context.Context, req *pb.Upda
 	// Un renommage n'envoie pas de département : sans ce repli, il détacherait
 	// l'équipe du sien — la panne qu'a connue job_profile.
 	if team.DepartmentID == "" {
-		if existing, err := s.storage.GetTeams(""); err == nil {
-			for _, t := range existing {
-				if t.ID == req.Id {
-					team.DepartmentID = t.DepartmentID
-					break
-				}
+		existing, err := s.storage.GetTeams("")
+		if err != nil {
+			return nil, err
+		}
+		for _, t := range existing {
+			if t.ID == req.Id {
+				team.DepartmentID = t.DepartmentID
+				break
 			}
 		}
 	}
@@ -161,11 +167,15 @@ func (s *OrganizationServiceServer) DeleteTeam(ctx context.Context, req *pb.Dele
 	// Les membres sont détachés d'abord : sans cela ils garderaient un team_id
 	// fantôme, et disparaîtraient de l'interface, qui ne les rangerait ni dans
 	// une équipe ni dans « Sans équipe ».
-	if users, err := s.storage.GetUsers(); err == nil {
-		for _, u := range users {
-			if u.TeamID == req.Id {
-				u.TeamID = ""
-				_ = s.storage.UpdateUser(u)
+	users, err := s.storage.GetUsers()
+	if err != nil {
+		return nil, err
+	}
+	for _, u := range users {
+		if u.TeamID == req.Id {
+			u.TeamID = ""
+			if err := s.storage.UpdateUser(u); err != nil {
+				return nil, err
 			}
 		}
 	}

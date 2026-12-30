@@ -71,36 +71,11 @@ type HolidayDoc struct {
 	Year    int                `bson:"year"`
 }
 
+// NewMongoStorage prépare le client sans attendre le serveur : le pilote se
+// connecte, puis se reconnecte, tout seul. Seule une URI invalide est une erreur ;
+// tant que MongoDB est injoignable, ce sont les opérations qui échouent.
 func NewMongoStorage(uri, dbName string) (*MongoStorage, error) {
-	return NewMongoStorageWithRetry(uri, dbName, 5, 2*time.Second)
-}
-
-func NewMongoStorageWithRetry(uri, dbName string, maxRetries int, initialDelay time.Duration) (*MongoStorage, error) {
-	var client *mongo.Client
-	var err error
-
-	delay := initialDelay
-
-	for attempt := 1; attempt <= maxRetries; attempt++ {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-
-		client, err = mongo.Connect(ctx, options.Client().ApplyURI(uri))
-		if err == nil {
-			err = client.Ping(ctx, nil)
-			if err == nil {
-				cancel()
-				break
-			}
-		}
-
-		cancel()
-
-		if attempt < maxRetries {
-			time.Sleep(delay)
-			delay *= 2 // Backoff exponentiel
-		}
-	}
-
+	client, err := mongo.Connect(context.Background(), options.Client().ApplyURI(uri))
 	if err != nil {
 		return nil, err
 	}
@@ -117,6 +92,11 @@ func NewMongoStorageWithRetry(uri, dbName string, maxRetries int, initialDelay t
 		events:      db.Collection("events"),
 		holidays:    db.Collection("holidays"),
 	}, nil
+}
+
+// Ping vérifie que MongoDB répond.
+func (s *MongoStorage) Ping(ctx context.Context) error {
+	return s.client.Ping(ctx, nil)
 }
 
 func (s *MongoStorage) Close() error {
@@ -579,8 +559,14 @@ func (s *MongoStorage) UpdateEvent(event *Event) error {
 		},
 	}
 
-	_, err = s.events.UpdateOne(ctx, bson.M{"_id": objID}, update)
-	return err
+	result, err := s.events.UpdateOne(ctx, bson.M{"_id": objID}, update)
+	if err != nil {
+		return err
+	}
+	if result.MatchedCount == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 func (s *MongoStorage) DeleteEvent(id string) error {

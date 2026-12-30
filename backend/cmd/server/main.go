@@ -47,7 +47,7 @@ func envPort(name, def string) string {
 
 func main() {
 	// Initialize storage based on STORAGE_TYPE env var
-	// Options: "sqlite" (default), "mongodb", "hybrid"
+	// Options: "sqlite" (default), "mongodb" ("hybrid" is its former name)
 	storageType := os.Getenv("STORAGE_TYPE")
 	if storageType == "" {
 		storageType = "sqlite"
@@ -72,8 +72,13 @@ func main() {
 		if mongoURI == "" {
 			mongoURI = "mongodb://localhost:27017"
 		}
-		log.Println("Initializing hybrid storage with MongoDB...")
-		store = storage.NewHybridStorage(mongoURI, "offly")
+		log.Println("Initializing MongoDB storage...")
+		mongoStore, err := storage.NewMongoStorage(mongoURI, "offly")
+		if err != nil {
+			log.Fatalf("Invalid MongoDB configuration: %v", err)
+		}
+		go logMongoStatus(mongoStore)
+		store = mongoStore
 	default:
 		log.Fatalln("Unknown storage type (supported: sqlite, mongodb, hybrid)")
 	}
@@ -90,13 +95,25 @@ func main() {
 	}
 }
 
+// logMongoStatus reports once whether MongoDB answers at startup. The server does
+// not wait for it: requests fail with 503 until the database is reachable.
+func logMongoStatus(store *storage.MongoStorage) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := store.Ping(ctx); err != nil {
+		log.Printf("MongoDB is not reachable yet: %v", err)
+		return
+	}
+	log.Println("Connected to MongoDB")
+}
+
 func startGRPCServer(store storage.Storage, addr string) {
 	lis, err := net.Listen("tcp", addr)
 	if err != nil {
 		log.Fatalf("Failed to listen: %v", err)
 	}
 
-	grpcServer := grpc.NewServer()
+	grpcServer := grpc.NewServer(grpc.UnaryInterceptor(service.StorageErrors))
 
 	pb.RegisterAbsenceServiceServer(grpcServer, service.NewAbsenceServiceServer(store))
 	pb.RegisterUserServiceServer(grpcServer, service.NewUserServiceServer(store))

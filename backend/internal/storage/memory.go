@@ -219,7 +219,7 @@ func (s *MemoryStorage) UpdateEvent(event *Event) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, ok := s.events[event.ID]; !ok {
-		return errors.New("event not found")
+		return ErrNotFound
 	}
 	s.events[event.ID] = event
 	return nil

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"strings"
 
@@ -104,7 +105,10 @@ func (s *EventServiceServer) UpdateEvent(ctx context.Context, req *pb.UpdateEven
 	event.ID = req.Id
 
 	if err := s.storage.UpdateEvent(event); err != nil {
-		return nil, status.Error(codes.NotFound, "événement introuvable")
+		if errors.Is(err, storage.ErrNotFound) {
+			return nil, status.Error(codes.NotFound, "événement introuvable")
+		}
+		return nil, err
 	}
 	return &pb.UpdateEventResponse{Event: toPbEvent(event)}, nil
 }

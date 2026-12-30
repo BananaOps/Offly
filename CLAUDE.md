@@ -55,22 +55,15 @@ The backend runs the gRPC server on `127.0.0.1:50051` (loopback only) in a gorou
 `storage.Storage` (`backend/internal/storage/storage.go`) is one flat interface over all five entities. Three implementations, selected by `STORAGE_TYPE`:
 
 - `sqlite` (default) — `sqlite.go`, schema created in `initSchema()`, **requires CGO** (`mattn/go-sqlite3`; Dockerfile builds with `CGO_ENABLED=1` and alpine `gcc musl-dev sqlite-dev`)
-- `mongodb` / `hybrid` — both map to `NewHybridStorage`: `memory.go` is the live store, MongoDB is written through and reconnected to every 30s if unavailable. The app stays up with an in-memory store when Mongo is down.
+- `mongodb` (or `hybrid`, its former name) — `mongodb.go`. MongoDB assigns the identifiers: every `Create*` overwrites the caller's UUID with an ObjectID.
 
-**In hybrid mode MongoDB owns the identifiers.** Every `MongoStorage.Create*` overwrites the
-caller's UUID with its own ObjectID, and `getStorage()` reads from Mongo whenever it is up — so the
-id the rest of the system sees is Mongo's. The `Create*` methods of `hybrid.go` therefore write to
-**Mongo first and memory second**, so the memory map is keyed by that final id. Writing memory first
-left it keyed by the dead UUID: an update carrying the id returned by a read missed it, which made
-renaming an event fail with « événement introuvable » (and silently inserted a *duplicate* for
-teams, users and holidays, whose `MemoryStorage.Update*` insert instead of erroring —
-`MemoryStorage.UpdateEvent` is the only one that fails loudly, which is why events were the symptom
-rather than the cause). `internal/storage/hybrid_test.go` pins this; it needs a real Mongo and skips
-unless `OFFLY_TEST_MONGO_URI` is set.
+`memory.go` is only used by tests. It used to back MongoDB as a fallback, which lost data: during an
+outage the API answered 200 and kept the write in memory only. **A storage error must reach the
+caller.** The server starts without waiting for MongoDB, the driver reconnects by itself, and
+`service.StorageErrors` (gRPC interceptor) turns an unreachable database into `Unavailable` (HTTP 503).
 
-Still open in that file: `syncToMongo` re-creates every in-memory record on each reconnection
-without checking whether Mongo already holds it, so a Mongo outage followed by a reconnection
-duplicates rows and re-opens the same id divergence.
+`internal/storage/mongodb_test.go` needs a real MongoDB for part of its tests, skipped unless
+`OFFLY_TEST_MONGO_URI` is set.
 
 Storage structs are plain Go (no proto tags); the service layer maps between `storage.User` and `pb.User` field by field.
 

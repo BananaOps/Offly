@@ -99,7 +99,11 @@ func (s *HolidayServiceServer) ImportHolidays(ctx context.Context, req *pb.Impor
 			Country: strings.ToUpper(h.Country),
 			Year:    int(h.Year),
 		}
-		if err := s.storage.CreateHoliday(holiday); err == nil {
+		err := s.storage.CreateHoliday(holiday)
+		if storage.IsUnavailable(err) {
+			return nil, err
+		}
+		if err == nil {
 			count++
 		}
 	}
